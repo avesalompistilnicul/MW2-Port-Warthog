@@ -28,18 +28,23 @@
 #define IM_MAX_RULES 512
 #define IM_MAX_BINDS 256
 
-typedef struct { int sign, device, code; } im_cond;   /* device 0 keyboard (code: scancode, or -1/-2/-3 Ctrl/Shift/Alt),
-                                                       * 1 a stick (joystick / fltstck / msjstick / tmaster), 2 mouse, 3 other;
+typedef struct { int sign, device, code, unit; } im_cond;   /* device 0 keyboard (code: scancode, or -1/-2/-3 Ctrl/Shift/Alt),
+                                                       * 1 a stick (joystick / fltstck / msjstick / tmaster, or the port's
+                                                       * wstick / wthrottle), 2 mouse, 3 other;
                                                        * stick / mouse code: 100 + axis (0 Left/Right, 1 Up/Down, 2 Rudder /
-                                                       * Twist, 3 Throttle), 200 + hat direction (0 up 1 right 2 down 3 left),
-                                                       * else the button number */
+                                                       * Twist, 3 Throttle; AxisN: N - 1), 200 + 4 x hat + direction (0 up
+                                                       * 1 right 2 down 3 left), else the button number (ButtonN: N - 1);
+                                                       * unit (port): which stick - 0 the GIDDI drivers' one stick, 1 the
+                                                       * Thrustmaster HOTAS Warthog's joystick, 2 its throttle (see IM_UNIT_*) */
 /* the live state of the non-keyboard devices (set by the front end each frame) */
 /* the mouse as the GIDDI driver keeps it (MOUSE.DLL): INT 33h reset, limits 0..(1024 - 1) x 8 on both axes (fn 7 / 8,
  * 0x10bc1 / 0x10cc7), 1 mickey per 8 pixels on both (fn 0Fh CX = DX = 1, 0x10dcd), the pointer centred (fn 4,
  * 0x10870); its event handler (fn 0Ch) leaves the position in 0x4f2 / 0x4f4, read >> 3 (0x107b0) - a 1024 x 1024 box
  * moved 1 unit a mickey and stopped at its edges; an axis reads ((2 pos - 1024) << 16) / 1024 (0x10350). Kept here as
  * the offset from the centre, -512..511; one SDL relative-motion unit is taken as one mickey (port) */
-typedef struct { SDL_Joystick *joy; SDL_MouseButtonFlags mouse_buttons; int mouse_x, mouse_y; } im_devstate;
+typedef struct { SDL_Joystick *joy; SDL_MouseButtonFlags mouse_buttons; int mouse_x, mouse_y;
+                 SDL_Joystick *wjoy[2]; } im_devstate;   /* wjoy (port): the Warthog's joystick and throttle, two USB devices */
+enum { IM_UNIT_STICK = 0, IM_UNIT_WSTICK = 1, IM_UNIT_WTHROTTLE = 2 };
 static im_devstate g_im_dev;
 #define IM_MAX_COND 8   /* conditions in a block: the sim takes 8 (0x47ed0, "chord too big" past them) */
 typedef struct { char name[40]; int ncond; im_cond c[IM_MAX_COND]; } im_rule;
@@ -242,6 +247,31 @@ static void im_parse_gamekey(inputmap *m, FILE *f)
     m->have_gamekey = 1;
 }
 
+/* port: a stick input by number, for sticks with more than the GIDDI drivers' four buttons and axes (the Warthog's
+ * joystick has 19 buttons, its throttle 32 and five axes): "Button1".."Button99" (SDL's button N - 1), "Axis1".."Axis99"
+ * (axis N - 1), "Hat1Up".."Hat4Left" (hat N - 1; "HatUp" .. is hat 1). -100 for anything else */
+static int im_generic_input(const char *c)
+{
+    static const char *const DIR[4] = {"Up", "Right", "Down", "Left"};
+    char *end;
+    long n;
+    int d;
+    if (strncasecmp(c, "Button", 6) == 0 && isdigit((unsigned char)c[6])) {
+        n = strtol(c + 6, &end, 10);
+        return !*end && n >= 1 && n <= 99 ? (int)n - 1 : -100;
+    }
+    if (strncasecmp(c, "Axis", 4) == 0 && isdigit((unsigned char)c[4])) {
+        n = strtol(c + 4, &end, 10);
+        return !*end && n >= 1 && n <= 99 ? 100 + (int)n - 1 : -100;
+    }
+    if (strncasecmp(c, "Hat", 3) == 0 && isdigit((unsigned char)c[3])) {
+        n = strtol(c + 3, &end, 10);
+        if (n < 1 || n > 4) return -100;
+        for (d = 0; d < 4; d++) if (strcasecmp(end, DIR[d]) == 0) return 200 + 4 * ((int)n - 1) + d;
+    }
+    return -100;
+}
+
 /* INPUT.MAP (MW2.EXE 0x48090): "control {" (the name in any case; an unknown one ends the reading), then up to 8
  * conditions "+|- device key" (more: "chord too big", the reading ends), "}" closes the block */
 static void im_parse_input(inputmap *m, FILE *f)
@@ -278,9 +308,10 @@ static void im_parse_input(inputmap *m, FILE *f)
                 for (q = 0; q < m->ndrv && strcasecmp(m->drv[q], b) != 0; q++) ;
                 if (q == m->ndrv && m->ndrv < IM_MAX_DRV) snprintf(m->drv[m->ndrv++], sizeof m->drv[0], "%.15s", b);
             }
+            k->unit = strcasecmp(b, "wstick") == 0 ? IM_UNIT_WSTICK : strcasecmp(b, "wthrottle") == 0 ? IM_UNIT_WTHROTTLE : IM_UNIT_STICK;
             k->device = strcasecmp(b, "keyboard") == 0 ? 0 : strcasecmp(b, "mouse") == 0 ? 2 :
                         (strcasecmp(b, "joystick") == 0 || strcasecmp(b, "fltstck") == 0 || strcasecmp(b, "msjstick") == 0 ||
-                         strcasecmp(b, "tmaster") == 0) ? 1 : 3;
+                         strcasecmp(b, "tmaster") == 0 || k->unit != IM_UNIT_STICK) ? 1 : 3;
             if (k->device == 0) k->code = im_scancode(c);
             else {
                 static const struct { const char *n; int code; } IN[] = {
@@ -291,6 +322,7 @@ static void im_parse_input(inputmap *m, FILE *f)
                 size_t q;
                 k->code = -100;
                 for (q = 0; q < sizeof IN / sizeof IN[0]; q++) if (strcasecmp(IN[q].n, c) == 0) k->code = IN[q].code;
+                if (k->device == 1 && k->code == -100) k->code = im_generic_input(c);   /* port: ButtonN, AxisN, HatN<dir> */
                 if (k->device == 2) {   /* the mouse: LeftBtn 1, MiddleBtn 2, RightBtn 3 (SDL numbering) */
                     if (strcasecmp(c, "LeftBtn") == 0) k->code = SDL_BUTTON_LEFT;
                     else if (strcasecmp(c, "MiddleBtn") == 0) k->code = SDL_BUTTON_MIDDLE;
@@ -336,6 +368,50 @@ static int im_load_std(inputmap *m, FILE *(*open)(const char *rel))
     }
     m->have_input = have;
     return nread;
+}
+
+/* any INPUT.MAP stick condition on the given unit (port) */
+static int im_uses_unit(const inputmap *m, int unit)
+{
+    int i, k;
+    for (i = 0; i < m->nrules; i++) for (k = 0; k < m->rules[i].ncond; k++) if (m->rules[i].c[k].device == 1 && m->rules[i].c[k].unit == unit) return 1;
+    return 0;
+}
+
+/* port: the Thrustmaster HOTAS Warthog: USB vendor 044F, joystick 0402, throttle 0404 (else by name, for a driver that
+ * hides the ids) - 1 the joystick, 2 the throttle, 0 another device */
+static int im_warthog_kind(Uint16 vendor, Uint16 product, const char *name)
+{
+    if (vendor == 0x044f && product == 0x0402) return IM_UNIT_WSTICK;
+    if (vendor == 0x044f && product == 0x0404) return IM_UNIT_WTHROTTLE;
+    if (name && (strstr(name, "Warthog") || strstr(name, "WARTHOG"))) return strstr(name, "hrottle") || strstr(name, "HROTTLE") ? IM_UNIT_WTHROTTLE : IM_UNIT_WSTICK;
+    return 0;
+}
+
+/* Opens the sticks the conditions name (the joystick subsystem already started): the GIDDI drivers' stick is the first
+ * one SDL lists, passing over a Warthog throttle when another stick is there (the original read one game-port stick); the
+ * Warthog's two halves by their USB ids (port) */
+static void im_open_sticks(const inputmap *m)
+{
+    int nj = 0, i;
+    SDL_JoystickID *ids = SDL_GetJoysticks(&nj);   /* SDL3: opened by instance id, not by index */
+    SDL_JoystickID legacy = 0;
+    int have_legacy = 0;
+    if (!ids) return;
+    for (i = 0; i < nj; i++) {
+        int kind = im_warthog_kind(SDL_GetJoystickVendorForID(ids[i]), SDL_GetJoystickProductForID(ids[i]), SDL_GetJoystickNameForID(ids[i]));
+        if (kind && !g_im_dev.wjoy[kind - 1] && im_uses_unit(m, kind)) g_im_dev.wjoy[kind - 1] = SDL_OpenJoystick(ids[i]);
+        if (!have_legacy && kind != IM_UNIT_WTHROTTLE) { legacy = ids[i]; have_legacy = 1; }
+    }
+    if (!have_legacy && nj > 0) { legacy = ids[0]; have_legacy = 1; }
+    if (have_legacy && im_uses_unit(m, IM_UNIT_STICK)) g_im_dev.joy = SDL_OpenJoystick(legacy);
+    SDL_free(ids);
+}
+static void im_close_sticks(void)
+{
+    int i;
+    if (g_im_dev.joy) { SDL_CloseJoystick(g_im_dev.joy); g_im_dev.joy = NULL; }
+    for (i = 0; i < 2; i++) if (g_im_dev.wjoy[i]) { SDL_CloseJoystick(g_im_dev.wjoy[i]); g_im_dev.wjoy[i] = NULL; }
 }
 
 /* any INPUT.MAP condition on device d (2 = the mouse) */
@@ -413,12 +489,31 @@ static float im_stick_shape(int ax, float v)
     return sm[k];
 }
 
+/* port: the stick a condition names (NULL when it is not connected) */
+static SDL_Joystick *im_stick(int unit) { return unit == IM_UNIT_STICK ? g_im_dev.joy : g_im_dev.wjoy[unit == IM_UNIT_WTHROTTLE]; }
+/* port: any stick open (the sim reads stick axes only then) */
+static int im_any_stick(void) { return g_im_dev.joy || g_im_dev.wjoy[0] || g_im_dev.wjoy[1]; }
+/* port: a Warthog axis, -1..1: the joystick with a 3 % centre dead zone (its Hall sensors rest within a count or two of
+ * the centre), the throttle's levers, slew and slider as they read (a dead zone there would flatten half throttle) */
+static float im_warthog_axis(int unit, float v)
+{
+    const float dz = unit == IM_UNIT_WSTICK ? 0.03f : 0.0f, a = v < 0.0f ? -v : v;
+    float y;
+    if (a <= dz) return 0.0f;
+    y = a >= 1.0f ? 1.0f : (a - dz) / (1.0f - dz);
+    return v < 0.0f ? -y : y;
+}
+
 /* An axis condition's value with its mapping sign applied. */
 static float im_read_axis(const im_cond *c, int continuous)
 {
     float v = 0;
     if (c->code < 100 || c->code >= 200) return 0;
-    if (c->device == 1 && g_im_dev.joy) {
+    if (c->device == 1 && c->unit != IM_UNIT_STICK) {   /* port: the Warthog - Hall sensors, no GIDDI calibration */
+        SDL_Joystick *j = im_stick(c->unit);
+        int ax = c->code - 100;
+        if (j && ax < SDL_GetNumJoystickAxes(j)) v = im_warthog_axis(c->unit, (float)SDL_GetJoystickAxis(j, ax) / 32767.0f);
+    } else if (c->device == 1 && g_im_dev.joy) {
         int ax = c->code - 100;
         if (ax < SDL_GetNumJoystickAxes(g_im_dev.joy)) v = (float)SDL_GetJoystickAxis(g_im_dev.joy, ax) / 32767.0f;
         v = continuous ? im_stick_calibrate(ax, v) : im_stick_shape(ax, v);
@@ -431,10 +526,12 @@ static int im_cond_held(const im_cond *c, const bool *ks)
     int on;
     if (c->device != 0) {
         if (c->code >= 100 && c->code < 200) return 1;   /* an axis: the block's other conditions decide */
-        if (c->device == 1 && g_im_dev.joy) {
-            if (c->code >= 200) { Uint8 h = SDL_GetNumJoystickHats(g_im_dev.joy) > 0 ? SDL_GetJoystickHat(g_im_dev.joy, 0) : 0;
-                                  static const Uint8 HB[4] = {SDL_HAT_UP, SDL_HAT_RIGHT, SDL_HAT_DOWN, SDL_HAT_LEFT}; on = (h & HB[c->code - 200]) != 0; }
-            else on = c->code >= 0 && c->code < SDL_GetNumJoystickButtons(g_im_dev.joy) && SDL_GetJoystickButton(g_im_dev.joy, c->code);
+        if (c->device == 1 && im_stick(c->unit)) {
+            SDL_Joystick *j = im_stick(c->unit);
+            if (c->code >= 200) { const int hat = (c->code - 200) / 4;   /* port: hats past the first (HatN<dir>) */
+                                  Uint8 h = SDL_GetNumJoystickHats(j) > hat ? SDL_GetJoystickHat(j, hat) : 0;
+                                  static const Uint8 HB[4] = {SDL_HAT_UP, SDL_HAT_RIGHT, SDL_HAT_DOWN, SDL_HAT_LEFT}; on = (h & HB[(c->code - 200) % 4]) != 0; }
+            else on = c->code >= 0 && c->code < SDL_GetNumJoystickButtons(j) && SDL_GetJoystickButton(j, c->code);
         } else if (c->device == 2) on = c->code > 0 && (g_im_dev.mouse_buttons & SDL_BUTTON_MASK(c->code)) != 0;
         else on = 0;
         return c->sign > 0 ? on : !on;

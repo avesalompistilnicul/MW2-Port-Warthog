@@ -21,7 +21,21 @@ const char *const CC_MAPNAME[CC_CONTROLS] = {
     "jumpjet_fire_backward", "jumpjet_fire_left", "jumpjet_fire_right", "weapon_fire", "weapon_cycle", "weapon_cycle_group",
     "weapon_fire_group_1", "weapon_fire_group_2", "weapon_fire_group_3", "toggle_group_fire", "advance_target",
     "previous_target", "target_reticle", "target_friendly", "nearest_enemy", "inspect_target", "advance_nav"};
-const char *const CC_DEVNAME[CC_DEVICES] = {"fltstck", "joystick", "keyboard", "mouse", "msjstick", "tmaster", "vio1", "vio2"};
+const char *const CC_DEVNAME[CC_DEVICES] = {"fltstck", "joystick", "keyboard", "mouse", "msjstick", "tmaster", "vio1", "vio2",
+                                            "wstick", "wthrottle"};
+
+/* port: the Warthog's inputs in SDL's order (the DirectX numbers of the Warthog manual: button N is ButtonN) */
+static const char *const WSTICK_BTN[19] = {
+    "TG1 Trigger", "S2 Weapon Release", "S3 Nosewheel Steer", "S4 Paddle", "S1 Master Mode", "TG2 Trigger 2nd Stage",
+    "H2 TMS Up", "H2 TMS Right", "H2 TMS Down", "H2 TMS Left", "H3 DMS Up", "H3 DMS Right", "H3 DMS Down", "H3 DMS Left",
+    "H4 CMS Up", "H4 CMS Right", "H4 CMS Down", "H4 CMS Left", "H4 CMS Push"};
+static const char *const WTHR_BTN[32] = {
+    "SC Slew Push", "MS Mic Push", "MS Mic Up", "MS Mic Right", "MS Mic Down", "MS Mic Left", "SPD Speedbrake Fwd",
+    "SPD Speedbrake Back", "BS Boat Fwd", "BS Boat Back", "CH China Hat Fwd", "CH China Hat Back", "PS Pinky Fwd",
+    "PS Pinky Back", "LTB Left Throttle Btn", "EFL Fuel Norm", "EFR Fuel Norm", "EOL Motor", "EOR Motor", "APU On",
+    "LDGH Gear Horn", "Flaps Up", "Flaps Down", "EAC On", "RDR Norm", "AP Engage", "AP Path", "AP Alt",
+    "Right Idle", "Left Idle", "EOL Ignition", "EOR Ignition"};
+static const char *const WTHR_AXIS[5] = {"Slew Left/Right", "Slew Up/Down", "Right Throttle", "Left Throttle", "Friction Slider"};
 
 /* fopen for reading with the file name in any case (the GIDDI files keep the disc's upper case, a copy may not; a
  * case-sensitive disk): the path as given, else its last component matched in its folder ignoring case */
@@ -175,6 +189,19 @@ void cc_devices(cc_device dev[CC_DEVICES], const char *dir)
             add(dev[k].button, &dev[k].nbutton, 128, "Trigger", "Trigger"); add(dev[k].button, &dev[k].nbutton, 128, "TopBtn", "Top Switch");
             add(dev[k].button, &dev[k].nbutton, 128, "MiddleBtn", "Middle Switch"); add(dev[k].button, &dev[k].nbutton, 128, "BottomBtn", "Bottom Switch");
             break;
+        case CC_WSTICK:   /* port: no driver file - always offered */
+        case CC_WTHROTTLE: {
+            const int st = k == CC_WSTICK, nb = st ? 19 : 32;
+            char map[24];
+            int i;
+            dev[k].present = 1;
+            snprintf(dev[k].title, sizeof dev[k].title, st ? "Warthog Joystick" : "Warthog Throttle");
+            if (st) { add(dev[k].axis, &dev[k].naxis, 8, "Axis1", "Stick Left/Right"); add(dev[k].axis, &dev[k].naxis, 8, "Axis2", "Stick Up/Down"); }
+            else for (i = 0; i < 5; i++) { snprintf(map, sizeof map, "Axis%d", i + 1); add(dev[k].axis, &dev[k].naxis, 8, map, WTHR_AXIS[i]); }
+            for (i = 0; i < nb; i++) { snprintf(map, sizeof map, "Button%d", i + 1); add(dev[k].button, &dev[k].nbutton, 128, map, st ? WSTICK_BTN[i] : WTHR_BTN[i]); }
+            for (h = 0; h < 4; h++) { snprintf(map, sizeof map, "%s %s", st ? "H1 Trim" : "CS Coolie", HAT[h][1] + 4); add(dev[k].button, &dev[k].nbutton, 128, HAT[h][0], map); }
+            break;
+        }
         default:
             snprintf(dev[k].title, sizeof dev[k].title, "Virtual i/O i-glasses! on COM%d:", k - 5);
             add(dev[k].axis, &dev[k].naxis, 8, "Tilt", "Head Tilt (look Up/Down)"); add(dev[k].axis, &dev[k].naxis, 8, "Pan", "Head Pan (look Left/Right)");
@@ -182,6 +209,44 @@ void cc_devices(cc_device dev[CC_DEVICES], const char *dir)
         }
         if (k == 0 || k == 4 || k == 5) for (h = 0; h < 4; h++) add(dev[k].button, &dev[k].nbutton, 128, HAT[h][0], HAT[h][1]);
     }
+}
+
+/* port: the Warthog's built-in defaults (when GIDDI has no WSTICK.CPC / WTHROTTLE.CPC), level 0 unless noted; inputs are
+ * indices into the lists above (axes: 0 X ..; buttons: N - 1, then the hat's Up, Right, Down, Left).
+ *   joystick: X twists the torso, Y tilts it (forward tilts down, as "- joystick Up/Down"); TG1 fires, S2 group 1,
+ *     TG2 group 2, S1 group 3, S3 cycles the weapon, S4 (paddle) the jump jets; TMS up / down next / previous target,
+ *     left friendly, right nearest enemy; DMS up inspect, down next nav, left cycle group, right group fire; CMS glances,
+ *     its push recentres the torso; the trim hat steers the jump jets.
+ *   throttle: the right lever is the throttle (forward = faster: "- Throttle" as the GIDDI sticks), slew left / right
+ *     turns the legs; LTB reticle target, the boat switch zooms (two-button), the slew push recentres the torso.
+ * Returns 1 when device k is a Warthog half (d filled), 0 otherwise. */
+static int warthog_defaults(cc_config *d, int k)
+{
+    static const struct { int dev, slot, type, a, b, rev; } D[] = {
+        {CC_WSTICK, 2, 0, 0, 0, 0}, {CC_WSTICK, 3, 0, 1, 0, 1},
+        {CC_WSTICK, 17, 1, 0, 0, 0}, {CC_WSTICK, 20, 1, 1, 0, 0}, {CC_WSTICK, 21, 1, 5, 0, 0}, {CC_WSTICK, 22, 1, 4, 0, 0},
+        {CC_WSTICK, 18, 1, 2, 0, 0}, {CC_WSTICK, 12, 1, 3, 0, 0},
+        {CC_WSTICK, 24, 1, 6, 0, 0}, {CC_WSTICK, 25, 1, 8, 0, 0}, {CC_WSTICK, 27, 1, 9, 0, 0}, {CC_WSTICK, 28, 1, 7, 0, 0},
+        {CC_WSTICK, 29, 1, 10, 0, 0}, {CC_WSTICK, 30, 1, 12, 0, 0}, {CC_WSTICK, 19, 1, 13, 0, 0}, {CC_WSTICK, 23, 1, 11, 0, 0},
+        {CC_WSTICK, 10, 1, 14, 0, 0}, {CC_WSTICK, 9, 1, 15, 0, 0}, {CC_WSTICK, 11, 1, 16, 0, 0}, {CC_WSTICK, 8, 1, 17, 0, 0},
+        {CC_WSTICK, 7, 1, 18, 0, 0},
+        {CC_WSTICK, 13, 1, 19, 0, 0}, {CC_WSTICK, 16, 1, 20, 0, 0}, {CC_WSTICK, 14, 1, 21, 0, 0}, {CC_WSTICK, 15, 1, 22, 0, 0},
+        {CC_WTHROTTLE, 0, 0, 2, 0, 1}, {CC_WTHROTTLE, 1, 0, 0, 0, 0},
+        {CC_WTHROTTLE, 26, 1, 14, 0, 0}, {CC_WTHROTTLE, 6, 2, 8, 9, 0}, {CC_WTHROTTLE, 7, 1, 0, 0, 0}};
+    size_t i;
+    int l, s;
+    if (k != CC_WSTICK && k != CC_WTHROTTLE) return 0;
+    memset(d, 0, sizeof *d);
+    for (l = 0; l < CC_LEVELS; l++) for (s = 0; s < CC_SLOTS; s++) { d->b[l][s].device = -1; d->b[l][s].type = s > 6; }
+    for (i = 0; i < sizeof D / sizeof D[0]; i++) {
+        cc_binding *b;
+        if (D[i].dev != k) continue;
+        for (l = 0; l < CC_LEVELS && d->b[l][D[i].slot].device >= 0; l++) ;
+        if (l == CC_LEVELS) continue;
+        b = &d->b[l][D[i].slot];
+        b->type = D[i].type; b->device = k; b->a = D[i].a; b->b = D[i].b; b->flags = D[i].rev ? 0x80000000u : 0;
+    }
+    return 1;
 }
 
 /* the Cockpit Controls' "Default" (MW2SHELL FUN_00020c10): the bindings cleared (FUN_00020730: device -1, flags / a / b
@@ -205,7 +270,7 @@ int cc_merge_defaults(cc_config *out, const char *dir, const int selected[CC_DEV
         if (!selected[k]) continue;
         snprintf(p, sizeof p, "%s/%s.CPC", dir, CC_DEVNAME[k]);
         { int h; for (h = (int)strlen(dir) + 1; p[h]; h++) if (p[h] >= 'a' && p[h] <= 'z') p[h] = (char)(p[h] - 32); }
-        if (cc_load(&d, p) != 0) continue;
+        if (cc_load(&d, p) != 0 && !warthog_defaults(&d, k)) continue;
         ok = 1;
         for (l = 0; l < CC_LEVELS; l++)
             for (s = 0; s < CC_SLOTS; s++) {
@@ -238,6 +303,14 @@ void cc_describe(const cc_binding *b, const cc_device dev[CC_DEVICES], char *out
     const char *x = in_map(dev, b->device, b->type, b->a), *y = in_map(dev, b->device, b->type, b->b);
     const char *dn = b->device == 2 ? "key" : b->device >= 0 && b->device < CC_DEVICES ? CC_DEVNAME[b->device] : "";
     if (b->device < 0 || !x) { snprintf(out, cap, "----"); return; }
+    if (b->device == CC_WSTICK || b->device == CC_WTHROTTLE) {   /* port: the Warthog's own names */
+        const cc_device *d = &dev[b->device];
+        const char *lx = b->type == 0 ? d->axis[b->a].label : d->button[b->a].label;
+        const char *dw = b->device == CC_WSTICK ? "Stick" : "Thr";
+        if (b->type == 2 && y) snprintf(out, cap, "%s %s/%s", dw, x, y);
+        else snprintf(out, cap, "%s %s", dw, lx);
+        return;
+    }
     if (b->type == 2) snprintf(out, cap, "%s %s/%s", dn, x, y ? y : "?");
     else snprintf(out, cap, "%s %s", dn, x);
 }
@@ -343,7 +416,7 @@ size_t cc_generate(const cc_config *c, const cc_device dev[CC_DEVICES], const in
             else if (o[i].neg & (1 << m)) { snprintf(line, sizeof line, "\t- keyboard\t%s\r\n", MODNAME[m]); put(&b, line); }
         }
         put(&b, "}\r\n");
-        if (strstr(o[i].name, "_delta") || (strcmp(o[i].dev, "keyboard") != 0 && strstr(o[i].in, "/"))) b.analog++; else b.discrete++;
+        if (strstr(o[i].name, "_delta") || (strcmp(o[i].dev, "keyboard") != 0 && (strstr(o[i].in, "/") || strncmp(o[i].in, "Axis", 4) == 0))) b.analog++; else b.discrete++;
     }
     {
         char t[96];

@@ -18,6 +18,11 @@
  *   torso_tilt_reset -> pilot_tilt_reset, torso_pan_reset, pilot_pan_reset; glance_left / right -> eyepoint_pan_minus /
  *   plus; jumpjet_fire_* -> jumpjet_enabled. A key used elsewhere with a modifier gets "- keyboard <modifier>" where it is
  *   used without. With the keyboard selected, GreyDelete / GreyPageDown turn the legs with the jets. Last: the counts.
+ *
+ *   Port: two devices past the GIDDI drivers, the Thrustmaster HOTAS Warthog's joystick (8, "wstick") and throttle (9,
+ *   "wthrottle"), always listed (no driver file); their inputs are written by number (Axis3, Button15, HatUp - see
+ *   tools/inputmap.h) and labelled with the Warthog manual's names. Without a GIDDI\WSTICK.CPC / WTHROTTLE.CPC their
+ *   defaults are built in (cc_merge_defaults).
  */
 #ifndef MW2_COCKPITCFG_H
 #define MW2_COCKPITCFG_H
@@ -28,7 +33,9 @@
 #define CC_LEVELS   4
 #define CC_SLOTS    37
 #define CC_CONTROLS 31
-#define CC_DEVICES  8
+#define CC_DEVICES  10   /* the GIDDI drivers' 8, then the port's Warthog joystick and throttle (CC_WSTICK, CC_WTHROTTLE) */
+#define CC_WSTICK    8
+#define CC_WTHROTTLE 9
 
 typedef struct { int32_t type, device; uint32_t flags; int32_t pad, a, b; } cc_binding;
 typedef struct {
@@ -48,7 +55,7 @@ typedef struct {
 
 extern const char *const CC_LABEL[CC_CONTROLS];      /* "Throttle ", "Chassis ", ... (0x7f48f) */
 extern const char *const CC_MAPNAME[CC_CONTROLS];    /* "throttle", "legs_pan_delta", ... (0x7f620) */
-extern const char *const CC_DEVNAME[CC_DEVICES];     /* fltstck .. vio2 */
+extern const char *const CC_DEVNAME[CC_DEVICES];     /* fltstck .. vio2, wstick, wthrottle */
 
 int  cc_load(cc_config *c, const char *path);
 int  cc_save(const cc_config *c, const char *path);

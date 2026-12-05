@@ -423,6 +423,9 @@ MW2C SDL_JoystickID *SDL_GetJoysticks(int *count)
 #define SDL_GetJoystickAxis SDL_JoystickGetAxis
 #define SDL_GetJoystickButton(j, b) (SDL_JoystickGetButton(j, b) != 0)
 #define SDL_GetJoystickHat SDL_JoystickGetHat
+#define SDL_GetJoystickVendorForID(id) SDL_JoystickGetDeviceVendor((int)(id))
+#define SDL_GetJoystickProductForID(id) SDL_JoystickGetDeviceProduct((int)(id))
+#define SDL_GetJoystickNameForID(id) SDL_JoystickNameForIndex((int)(id))
 static inline bool SDL_HideCursor(void) { return SDL_ShowCursor(SDL_DISABLE) >= 0; }
 
 #endif /* MW2_SDL2 */

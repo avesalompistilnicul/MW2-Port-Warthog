@@ -1,0 +1,153 @@
+# WARTHOG.MAP - INPUT.MAP blocks for the Thrustmaster HOTAS Warthog (port only; the 1995 game has no such devices)
+#
+# Easiest: Cockpit Controls (global menu) -> select Warthog Joystick and Warthog Throttle with Keyboard -> ACCEPT.
+# That writes these same bindings into INPUT.MAP for you. To edit by hand instead, paste the blocks below into the
+# INPUT.MAP in your install folder (keep its keyboard blocks).
+#
+# Devices: wstick = the Warthog joystick, wthrottle = the Warthog throttle (found by USB id, any port, any order).
+# Inputs by number, as Windows' Game Controllers panel shows them: Button1 .. Button32, Axis1 .. Axis5, HatUp /
+# HatRight / HatDown / HatLeft (the first hat), Hat2Up .. for more. A "-" in front of the device reverses an axis.
+#
+# Joystick: Axis1 stick left/right, Axis2 up/down; Button1 TG1, 2 S2, 3 S3, 4 S4 paddle, 5 S1, 6 TG2,
+#   7-10 TMS up/right/down/left, 11-14 DMS, 15-18 CMS, 19 CMS push; hat = H1 trim hat.
+# Throttle: Axis1 slew left/right, Axis2 slew up/down, Axis3 right lever, Axis4 left lever, Axis5 friction slider;
+#   Button1 slew push, 2-6 mic switch push/up/right/down/left, 7/8 speedbrake fwd/back, 9/10 boat switch fwd/back,
+#   11/12 china hat fwd/back, 13/14 pinky fwd/back, 15 LTB, 16-32 base switches; hat = coolie switch.
+#
+# Throttle: forward is faster with "- wthrottle Axis3". If yours runs backwards, use "+ wthrottle Axis3".
+
+throttle {
+	- wthrottle	Axis3
+}
+legs_pan_delta {
+	+ wthrottle	Axis1
+}
+torso_pan {
+	+ wstick	Axis1
+}
+torso_tilt {
+	- wstick	Axis2
+}
+zoom_factor_minus {
+	+ wthrottle	Button9
+}
+zoom_factor_plus {
+	+ wthrottle	Button10
+}
+track_distance_plus {
+	+ wthrottle	Button9
+}
+track_distance_minus {
+	+ wthrottle	Button10
+}
+torso_tilt_reset {
+	+ wstick	Button19
+}
+pilot_tilt_reset {
+	+ wstick	Button19
+}
+torso_pan_reset {
+	+ wstick	Button19
+}
+pilot_pan_reset {
+	+ wstick	Button19
+}
+glance_left {
+	+ wstick	Button18
+}
+eyepoint_pan_minus {
+	+ wstick	Button18
+}
+glance_right {
+	+ wstick	Button16
+}
+eyepoint_pan_plus {
+	+ wstick	Button16
+}
+glance_up {
+	+ wstick	Button15
+}
+glance_down {
+	+ wstick	Button17
+}
+jumpjet_enabled {
+	+ wstick	Button4
+}
+jumpjet_fire_forward {
+	+ wstick	HatUp
+}
+jumpjet_enabled {
+	+ wstick	HatUp
+}
+jumpjet_fire_backward {
+	+ wstick	HatDown
+}
+jumpjet_enabled {
+	+ wstick	HatDown
+}
+jumpjet_fire_left {
+	+ wstick	HatLeft
+}
+jumpjet_enabled {
+	+ wstick	HatLeft
+}
+jumpjet_fire_right {
+	+ wstick	HatRight
+}
+jumpjet_enabled {
+	+ wstick	HatRight
+}
+weapon_fire {
+	+ wstick	Button1
+}
+weapon_cycle {
+	+ wstick	Button3
+}
+weapon_cycle_group {
+	+ wstick	Button14
+}
+weapon_fire_group_1 {
+	+ wstick	Button2
+}
+weapon_fire_group_2 {
+	+ wstick	Button6
+}
+weapon_fire_group_3 {
+	+ wstick	Button5
+}
+toggle_group_fire {
+	+ wstick	Button12
+}
+advance_target {
+	+ wstick	Button7
+}
+previous_target {
+	+ wstick	Button9
+}
+target_reticle {
+	+ wthrottle	Button15
+}
+target_friendly {
+	+ wstick	Button10
+}
+nearest_enemy {
+	+ wstick	Button8
+}
+inspect_target {
+	+ wstick	Button11
+}
+advance_nav {
+	+ wstick	Button13
+}
+torso_tilt_reset {
+	+ wthrottle	Button1
+}
+pilot_tilt_reset {
+	+ wthrottle	Button1
+}
+torso_pan_reset {
+	+ wthrottle	Button1
+}
+pilot_pan_reset {
+	+ wthrottle	Button1
+}
