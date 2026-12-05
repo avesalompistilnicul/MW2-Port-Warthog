@@ -240,13 +240,17 @@ test_sc55: tests/test_sc55.c src/sc55mid.c src/sc55mid.h src/shelldb.c src/portc
 test_cockpitcfg: tests/test_cockpitcfg.c src/cockpitcfg.c src/cockpitcfg.h
 	$(CC) $(CFLAGS) -Isrc tests/test_cockpitcfg.c src/cockpitcfg.c -o $@
 
+test_warthog: tests/test_warthog.c tools/inputmap.h src/cockpitcfg.c src/cockpitcfg.h
+	$(SDL3_CHECK)
+	$(CC) -std=c99 -D_DEFAULT_SOURCE -Itools -Isrc $(SDL3_CFLAGS) tests/test_warthog.c src/cockpitcfg.c $(SDL3_LIBS) -o $@
+
 test_inputmap: tests/test_inputmap.c tools/inputmap.h tools/inputmap_defaults.h src/datapath.c src/datapath.h
 	$(SDL3_CHECK)
 	$(CC) -std=c99 -D_DEFAULT_SOURCE -Itools -Isrc $(SDL3_CFLAGS) tests/test_inputmap.c src/datapath.c $(SDL3_LIBS) -o $@
 
 # make check MUSIC=/path/to/rip MW2=/path/to/install [ISO=/path/to/mw2cd.iso] [TITANIUM=/path/to/MW2-game/titanium]
 TITANIUM ?= $(MW2)/../MW2-game/titanium
-check: all mw2 test_inputmap test_cockpitcfg test_sc55
+check: all mw2 test_inputmap test_cockpitcfg test_warthog test_sc55
 	./prjtool verify "$(MW2)/MW2.PRJ"
 	./mektool "$(MW2)/MW2.PRJ" list
 	./bwdtool "$(MW2)/MW2.PRJ" verify
@@ -257,6 +261,7 @@ check: all mw2 test_inputmap test_cockpitcfg test_sc55
 	./test_gamefolder
 	./test_inputmap "$(MW2)"
 	./test_cockpitcfg "$(MW2)"
+	./test_warthog
 	./test_sc55 "$(MW2)"
 	MW2_LAB_MASSES=1 MW2_CONFIG=/tmp/mw2check.cfg ./mw2 "$(MW2)"
 

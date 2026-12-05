@@ -13,6 +13,7 @@ test_titanium
 test_gamefolder
 test_inputmap
 test_cockpitcfg
+test_warthog
 glshot
 glview
 mw2shell

@@ -528,6 +528,14 @@ comment. A misspelt command makes the game ignore the rest of the file (as the o
 `UpArrow`, `Home`, `Insert` ... are the numeric keypad. `KEYBOARD.MAP`, `MOUSE.MAP` and `JOYSTICK.MAP` next to INPUT.MAP
 are the original's templates with every control listed at the top.
 
+**Thrustmaster HOTAS Warthog.** The stick and the throttle are two USB devices, and the port reads both at once
+(found by their USB ids, in any order). In Cockpit Controls, select **Warthog Joystick** and **Warthog Throttle** (with
+the keyboard) and ACCEPT: the stick's X / Y axes twist and tilt the torso, the right throttle lever sets the speed, the
+slew control turns the legs, TG1 fires, the hats and switches target, glance and fire the jump jets (all listed in
+`docs/WARTHOG.MAP`). CUSTOM CONFIGURATION lists every Warthog button and axis by its manual name to rebind. By hand,
+INPUT.MAP takes the devices `wstick` and `wthrottle` and numbered inputs `Button1`-`Button32`, `Axis1`-`Axis5`,
+`HatUp` ... and `Hat2Up` ... (numbered inputs also work on `joystick`); `docs/WARTHOG.MAP` has the blocks to paste.
+
 **Keys that are not yours to rebind:** Alt+Enter (fullscreen), and on macOS the Cmd shortcuts. Everything else in a
 mission comes from the two files. Development builds also have keys enabled by `MW2_DEBUG_KEYS=1`.
 

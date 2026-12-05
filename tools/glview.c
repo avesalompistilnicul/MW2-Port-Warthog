@@ -8328,11 +8328,10 @@ int main(int argc, char **argv)
                 for (k = 0; k < g_im.rules[i].ncond; k++)
                     if (strncmp(g_im.rules[i].name, "menu_", 5) == 0 && g_im.rules[i].c[k].device == 2) g_im_menu_mouse = 1;
         }
-        if (g_im_ok && im_uses(&g_im, 1) && SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {   /* the configured stick: the first one SDL finds */
-            int nj = 0;
-            SDL_JoystickID *ids = SDL_GetJoysticks(&nj);   /* SDL3: opened by instance id, not by index */
-            if (ids && nj > 0) g_im_dev.joy = SDL_OpenJoystick(ids[0]);
-            SDL_free(ids);
+        if (g_im_ok && im_uses(&g_im, 1) && SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {   /* the configured sticks (im_open_sticks) */
+            im_open_sticks(&g_im);
+            if (MW2_DEVELOPMENT_LOGS) printf("controls: stick %s, Warthog joystick %s, Warthog throttle %s\n", g_im_dev.joy ? "open" : "-",
+                                             g_im_dev.wjoy[0] ? "open" : "-", g_im_dev.wjoy[1] ? "open" : "-");
         }
         if (MW2_DEVELOPMENT_LOGS) printf("controls: %d key commands, %d control rules (%s)\n", g_im.nbinds, g_im.nrules, dir);
     }
@@ -9212,21 +9211,21 @@ int main(int argc, char **argv)
                     /* the axes, only in a frame with no key on the control, and only a reading that has changed */
                     if (!cp) {
                         a = g_im_ok ? im_axis(&g_im, "torso_pan", ks, 1, &pr) : 0;
-                        if (pr == 2 && g_im_dev.joy) { if (a != last_jp) { sp.val = a; cp = 1; } last_jp = a; }
+                        if (pr == 2 && im_any_stick()) { if (a != last_jp) { sp.val = a; cp = 1; } last_jp = a; }
                         pr = 2;
                         a = g_im_mouse ? (g_im_ok ? im_axis(&g_im, "torso_pan", ks, 2, &pr) : 0) : (float)g_im_dev.mouse_x / 512.0f;
                         if (mp && pr == 2) { if (a != last_mp) { sp.val = a; cp = 1; } last_mp = a; }
                     }
                     if (!ct) {
                         a = g_im_ok ? im_axis(&g_im, "torso_tilt", ks, 1, &pr) : 0;
-                        if (pr == 2 && g_im_dev.joy) { if (a != last_jt) { st.val = a; ct = 1; } last_jt = a; }
+                        if (pr == 2 && im_any_stick()) { if (a != last_jt) { st.val = a; ct = 1; } last_jt = a; }
                         pr = 2;
                         a = g_im_mouse ? (g_im_ok ? im_axis(&g_im, "torso_tilt", ks, 2, &pr) : 0) : -(float)g_im_dev.mouse_y / 512.0f;
                         if (mt && pr == 2) { if (a != last_mt) { st.val = a; ct = 1; } last_mt = a; }
                     }
                     if (!cth) {   /* a throttle axis ("- fltstck Throttle": forward +1 = 1024, back -1 = 0, the centre half) */
                         a = g_im_ok ? im_axis(&g_im, "throttle", ks, 1, &pr) : 0;
-                        if (pr == 2 && g_im_dev.joy) { if (a != last_jth) { sth.val = a; cth = 1; } last_jth = a; }
+                        if (pr == 2 && im_any_stick()) { if (a != last_jth) { sth.val = a; cth = 1; } last_jth = a; }
                     }
                     if (cp) { sp.val = sp.val > 1 ? 1 : sp.val < -1 ? -1 : sp.val; g_twist_dem = sp.val * 90.0f; }   /* limits: below */
                     if (ct) { st.val = st.val > 1 ? 1 : st.val < -1 ? -1 : st.val; g_pitch_dem = -st.val * 60.0f; }   /* g_pitch: up positive */
@@ -9302,7 +9301,7 @@ int main(int argc, char **argv)
                     if (reset_view || reload) pan_velocity = tilt_velocity = 0.0f;
                     if (reset_view) g_eye_pan = g_eye_tilt = 0.0f;
                     else if (view_dt > 0.0f) {
-                        if (g_im_ok && g_im_dev.joy) {
+                        if (g_im_ok && im_any_stick()) {
                             const float blend = 1.0f - powf(2.0f / 3.0f, 30.0f * view_dt);
                             int bound;
                             const float x = im_mapped_axis(&g_im, "pilot_pan", ks, 1, &bound, 1);
@@ -9704,7 +9703,7 @@ int main(int argc, char **argv)
                     int pr = 0;
                     float a = g_im_ok ? im_axis(&g_im, "eyepoint_tilt", ks, 1, &pr) : 0;
                     rt.val = g_orb_tilt / 16.0f;
-                    if (pr && g_im_dev.joy) rt.val = a;
+                    if (pr && im_any_stick()) rt.val = a;
                     key_ramp(&rt, H("eyepoint_tilt_plus"), H("eyepoint_tilt_minus"), 4, 0, dt, dos_ticks);
                     if (H("eyepoint_tilt_reset") || g_reset_tilt_eye) { rt.val = 0; rt.vel = 0; }
                     g_reset_tilt_eye = 0;
@@ -12681,7 +12680,7 @@ cleanup:
     free(g_wire_pixels); g_wire_pixels = NULL; g_wire_capacity = 0;
     syskeys_update(0);   /* the system's shortcuts back (atexit too, for the other ways out) */
     rb_quit();
-    if (g_im_dev.joy) { SDL_CloseJoystick(g_im_dev.joy); g_im_dev.joy = NULL; }
+    im_close_sticks();
     if (win) {
 #ifdef MW2_CLASSIC_MAC
         SDL_SetWindowRelativeMouseMode(win, false);
